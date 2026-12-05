@@ -17,10 +17,13 @@ void MatchRule::AddCondition(std::unique_ptr<ICondition> condition) {
 }
 
 bool MatchRule::Check(const Event& event) {
-    for (std::size_t i = 0; i < condition_count(); ++i) {
-        if (!conditions_[i]->Matches(event)) {
-            return false;
-        }
+    const bool all = std::ranges::all_of(
+        conditions_,
+        [&event](const std::unique_ptr<ICondition>& condition) {
+            return condition->Matches(event);
+        });
+    if (!all) {
+        return false;
     }
     CountHit();
     return true;
@@ -43,24 +46,14 @@ bool SequenceRule::Check(const Event& event) {
         return false;
     }
     const uint64_t now_ms = event.ts().ms;
-    for (auto it = pending_.begin(); it != pending_.end();) {
-        if (now_ms - it->ts_ms > window_ms_) {
-            it = pending_.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    std::erase_if(pending_, [now_ms, this](const Pending& p) {
+        return now_ms - p.ts_ms > window_ms_;
+    });
 
     if (second_->Matches(event)) {
-        std::size_t found = pending_.size();
-        for (std::size_t i = 0; i < pending_.size(); ++i) {
-            if (Linked(pending_[i], event)) {
-                found = i;
-                break;
-            }
-        }
-        if (found != pending_.size()) {
-            pending_.erase(pending_.begin() + static_cast<std::ptrdiff_t>(found));
+        auto it = std::ranges::find_if(pending_, [&event, this](const Pending& p) {return Linked(p, event);});
+        if (it != pending_.end()) {
+            pending_.erase(it);
             CountHit();
             return true;
         }
