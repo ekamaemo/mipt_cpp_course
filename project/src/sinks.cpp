@@ -57,23 +57,21 @@ void DedupSink::operator()(const Detection& detection) {
         inner_(detection);
         return;
     }
-    for (Detect& d : last_forwarded_) {
-        if (d.rule == detection.rule && d.pid == detection.pid) {
-            if (detection.ts.ms - d.ts_ms_first <= period_ms_) {
-                if (suppressed_ != nullptr) {
-                    ++(*suppressed_);
-                }
-                return;
-            } else {
-                inner_(detection);
-                d.ts_ms_first = detection.ts.ms;
-                return;  // чтобы не заполнять память лишним - меняем последнее время
+    const DedupKey key{detection.rule, detection.pid};
+    const auto found = first_seen_.find(key);
+    if (found != first_seen_.end()){
+        auto d = found->second;
+        if (detection.ts.ms - d <= period_ms_) {
+            if (suppressed_ != nullptr) {
+                ++(*suppressed_);
             }
+            return;
         }
     }
+
     // сюда попадаем если нужно создать новую запись о праивле с процессом
+    first_seen_[key] = detection.ts.ms;
     inner_(detection);
-    last_forwarded_.push_back({detection.rule, detection.pid, detection.ts.ms});
 }
 
 }  // namespace nano_edr
