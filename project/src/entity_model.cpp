@@ -94,14 +94,8 @@ std::string FileName(const std::string& path) {
 }
 
 bool Contains(const std::vector<std::string>& list, const std::string& value) {
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        if (list[i] == value) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::find(list, value) != list.end();
 }
-
 }  // namespace
 
 // --- запись и вытеснение ---------------------------------------------------

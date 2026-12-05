@@ -1,4 +1,6 @@
 #include "text.h"
+#include <algorithm>
+#include <string>
 
 namespace nano_edr {
 namespace {
@@ -16,29 +18,16 @@ inline bool CharEqIgnoreCase(char a, char b) noexcept {
 }  // namespace
 
 bool EqualsIgnoreCase(const std::string& line_a, const std::string& line_b) {
-    if (line_a.size() != line_b.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < line_a.size(); ++i) {
-        if (!CharEqIgnoreCase(line_a[i], line_b[i])) {
-            return false;
-        }
-    }
-    return true;
+    return std::ranges::equal(line_a, line_b,
+                              [](char a, char b) { return CharEqIgnoreCase(a, b); });
 }
 
 bool EndsWithIgnoreCase(const std::string& line, const std::string& suffix) {
     if (suffix.size() > line.size()) {
         return false;
     }
-
-    const std::size_t off = line.size() - suffix.size();
-    for (std::size_t i = 0; i < suffix.size(); ++i) {
-        if (!CharEqIgnoreCase(line[off + i], suffix[i])) {
-            return false;
-        }
-    }
-    return true;
+    return std::equal(suffix.rbegin(), suffix.rend(), line.rbegin(),
+                      [](char a, char b) { return CharEqIgnoreCase(a, b); });
 }
 
 bool ContainsIgnoreCase(const std::string& line, const std::string& needle) {
@@ -48,19 +37,7 @@ bool ContainsIgnoreCase(const std::string& line, const std::string& needle) {
     if (needle.size() > line.size()) {
         return false;
     }
-
-    const std::size_t n = needle.size();
-    const std::size_t last = line.size() - n;
-    for (std::size_t i = 0; i <= last; ++i) {
-        std::size_t j = 0;
-        while (j < n && CharEqIgnoreCase(line[i + j], needle[j])) {
-            ++j;
-        }
-        if (j == n) {
-            return true;
-        }
-    }
-    return false;
+    return !std::ranges::search(line, needle, [](char a, char b) { return CharEqIgnoreCase(a, b); }).empty();
 }
 
 bool StartsWithIgnoreCase(const std::string &line, const std::string &prefix){
