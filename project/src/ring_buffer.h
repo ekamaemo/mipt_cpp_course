@@ -30,12 +30,14 @@
 
 #include <cstddef>
 #include <utility>
+#include <iterator>
 
 namespace nano_edr {
 
 template <typename T, std::size_t N>
 class RingBuffer {
  public:
+    RingBuffer(){}
     // Обход в логическом порядке — от самого старого к самому новому.
     //
     // Итератор минимальный: ровно то, что нужно range-based for. Как он
@@ -43,6 +45,13 @@ class RingBuffer {
     // намеренно.
     class Iterator {
      public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const T*;
+        using reference = const T&;
+
+        Iterator() = default;
         Iterator(const RingBuffer* buffer, std::size_t index) : buffer_(buffer), index_(index) {};
 
         const T& operator*() const {
@@ -54,13 +63,25 @@ class RingBuffer {
             return *this;
         }
 
+        Iterator operator++(int){
+            Iterator tmp = *this;
+            ++index_;
+            return tmp;
+        }
+
         bool operator!=(const Iterator& other) const {
             return buffer_ != other.buffer_ || index_ != other.index_;
         }
 
+        bool operator==(const Iterator& other) const {
+            return buffer_ == other.buffer_ && index_ == other.index_;
+        }
+
+        
+
      private:
-        const RingBuffer* buffer_;
-        std::size_t index_;
+        const RingBuffer* buffer_{};
+        std::size_t index_{};
     };
 
     // Дописывает элемент. Если буфер полон, самый старый затирается — окно,
