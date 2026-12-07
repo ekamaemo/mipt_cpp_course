@@ -123,19 +123,19 @@ ProcessRecord* EntityModel::MutableProcess(const std::string& pid) {
     // Чинится это на занятии 4.1, и именно этот замер там и есть постановка
     // задачи: не «словарь быстрее, всем известно», а «модель съедает
     // восемьдесят процентов времени, вот на чём».
-    ProcessRecord& record = processes_[pid];
-    processes_[pid] = record;
-    return &processes_[pid];
+    auto [it, inserted] = processes_.try_emplace(pid);
+    if (inserted) {
+        it->second.pid = pid;
+    }
+    return &it->second;
 }
 
 FileRecord* EntityModel::MutableFile(const std::string& path) {
-    if (files_.contains(path)){
-        return &files_[path];
+    auto [it, inserted] = files_.try_emplace(path);
+    if (inserted) {
+        it->second.path = path;
     }
-    FileRecord record;
-    record.path = path;
-    files_[path] = record;
-    return &files_[path];
+    return &it->second;
 }
 
 void EntityModel::NoteFileWrite(const Event& event, const std::string& path,
