@@ -1,6 +1,7 @@
 #include "os_source.h"
 
 #include <print>
+#include <type_traits>
 #include <utility>
 
 #include "event_source.h"
@@ -23,15 +24,25 @@ EventParts ConvertOsEvent(const os_event* ev) {
 }
 
 void OsSource::Run(IEventHandler* handler) {
-    handle_.Subscribe(&OsSource::Trampoline, handler);
-    handle_.Start();
-
-    os_status status;
-    while ((status = handle_.Wait(100)) == OS_TIMEOUT) {
-        handler->OnTick();
+    auto result_of_subscribe = handle_.Subscribe(&OsSource::Trampoline, handler);
+    if (!result_of_subscribe) {
+        throw std::runtime_error(result_of_subscribe.error().Message());
     }
-    if (status != OS_OK) {
-        throw std::runtime_error(std::string("os_wait: ") + os_status_str(status));
+    auto result_of_start = handle_.Start();
+    if (!result_of_start) {
+        throw std::runtime_error(result_of_start.error().Message());
+    }
+    while (true) {
+        auto status = handle_.Wait(100);
+        if (!status) {
+            throw std::runtime_error(status.error().Message());
+        }
+        if (*status == WaitOutcome::kTimeout) {
+            handler->OnTick();
+            status = handle_.Wait(100);
+        } else if (*status == WaitOutcome::kFinished) {
+            break;
+        }
     }
 }
 

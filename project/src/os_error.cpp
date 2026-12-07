@@ -50,7 +50,7 @@ OsError MakeOsError(os_status status, std::string context) {
     return oserror;
 }
 
-const char* OutcomeTest (const std::expected<void, OsError>& result) {
+const char* OutcomeText (const std::expected<void, OsError>& result) {
     if (result.has_value()) {
         return "OS_OK";
     }

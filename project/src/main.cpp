@@ -109,12 +109,15 @@ int main(int argc, char** argv) {
             std::print(stderr, "[WARN] dedup_period_ms не разбирается: {}\n", text);
             dedup_period_ms = 10000;
         }
-        std::unique_ptr<nano_edr::IEventSource> source;
-        if (options.file_mode) {
-            source = std::make_unique<nano_edr::FileSource>(options.path);
-        } else {
-            source = std::make_unique<nano_edr::OsSource>(options.path);
+        auto result = nano_edr::OsHandle::Open(options.path);
+
+        if (!result) {
+            std::print(stderr, "{}\n", result.error().Message());
+            return 1;
         }
+
+        nano_edr::OsSource source(std::move(*result)); 
+
         nano_edr::Agent agent(options.quiet, dedup_period_ms);
         nano_edr::FanOutSink targets;
         targets.Add(nano_edr::EdrSink(&edr));
@@ -123,10 +126,10 @@ int main(int argc, char** argv) {
             targets.Add(nano_edr::FileSink(options.out));
         }
         agent.Subscribe(std::move(targets));
-        agent.EnableResponse(source->os(), options.dry_run,
+        agent.EnableResponse(source.os(), options.dry_run,
                      edr.Config("quarantine_dir", "C:\\quarantine"));
 
-        source->Run(&agent);
+        source.Run(&agent);
         if (edr.Flush() != EDR_OK) {
             std::print(stderr, "[WARN] детекты не отправлены\n");
         }
