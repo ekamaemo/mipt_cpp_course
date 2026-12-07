@@ -41,11 +41,6 @@ struct std::hash<nano_edr::DedupKey> {
 };
 
 namespace nano_edr {
-struct Detect {
-    std::string rule{};
-    std::string pid{};
-    uint64_t ts_ms_first{};
-};
 
 class DedupSink {
  public:
@@ -59,7 +54,6 @@ class DedupSink {
     AlertSink inner_{};
     uint64_t period_ms_{};
     std::size_t* suppressed_{};
-    std::vector<Detect> last_forwarded_{};
     std::unordered_map<DedupKey, uint64_t> first_seen_;
 };
 

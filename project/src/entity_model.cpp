@@ -123,11 +123,7 @@ ProcessRecord* EntityModel::MutableProcess(const std::string& pid) {
     // Чинится это на занятии 4.1, и именно этот замер там и есть постановка
     // задачи: не «словарь быстрее, всем известно», а «модель съедает
     // восемьдесят процентов времени, вот на чём».
-    if (processes_.contains(pid)){
-        return &processes_[pid];
-    }
-    ProcessRecord record;
-    record.pid = pid;
+    ProcessRecord& record = processes_[pid];
     processes_[pid] = record;
     return &processes_[pid];
 }
