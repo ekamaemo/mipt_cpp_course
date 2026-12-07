@@ -9,13 +9,13 @@ void RuleEngine::AddRule(std::unique_ptr<IRule> rule) {
 
 std::size_t RuleEngine::ProcessEvent(const Event& event, std::vector<const IRule*>* fired) {
     std::size_t count = 0;
-    for (std::size_t i = 0; i < size(); ++i) {
-        if (rules_[i]->Check(event)) {
+    for (const auto& rule : rules_) {
+        if (rule->Check(event)) {
             ++count;
             if (fired != nullptr) {
-                fired->push_back(&rule(i));
+                fired->push_back(rule.get());
             }
-            Detection detection = MakeDetection(rule(i), event);
+            Detection detection = MakeDetection(*rule, event);
             for (const AlertSink& sink : sinks_) {
                 sink(detection);
             }

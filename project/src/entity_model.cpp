@@ -23,6 +23,8 @@
 #include <format>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <tuple>
 
 #include "fields.h"
 
@@ -92,24 +94,14 @@ std::string FileName(const std::string& path) {
 }
 
 bool Contains(const std::vector<std::string>& list, const std::string& value) {
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        if (list[i] == value) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::find(list, value) != list.end();
 }
-
 }  // namespace
 
 // --- запись и вытеснение ---------------------------------------------------
 
 ProcessRecord* EntityModel::MutableProcess(const std::string& pid) {
-    for (std::size_t i = 0; i < processes_.size(); ++i) {
-        if (processes_[i].pid == pid) {
-            return &processes_[i];
-        }
-    }
+    
 
     // ЧТО ЗДЕСЬ СТОИТ ДОРОГО, И НАСКОЛЬКО
     //
@@ -131,43 +123,19 @@ ProcessRecord* EntityModel::MutableProcess(const std::string& pid) {
     // Чинится это на занятии 4.1, и именно этот замер там и есть постановка
     // задачи: не «словарь быстрее, всем известно», а «модель съедает
     // восемьдесят процентов времени, вот на чём».
-    if (processes_.size() >= kMaxProcesses) {
-        // Вытесняется четверть самых старых — одним проходом, а не по одной
-        // записи на вставку: сдвиг вектора стоит линейно, и делать его
-        // на каждом новом процессе значит платить квадратично.
-        //
-        // Вытеснение по возрасту записи, а не по времени последнего обращения,
-        // и предел один на всех — это грубо. Настоящее вытеснение появится
-        // на занятии 4.1; здесь важно, что предел есть.
-        const std::size_t drop = kMaxProcesses / 4;
-        processes_.erase(
-            processes_.begin(),
-            processes_.begin() + static_cast<std::ptrdiff_t>(drop));
+    auto [it, inserted] = processes_.try_emplace(pid);
+    if (inserted) {
+        it->second.pid = pid;
     }
-
-    ProcessRecord record;
-    record.pid = pid;
-    processes_.push_back(record);
-    return &processes_.back();
+    return &it->second;
 }
 
 FileRecord* EntityModel::MutableFile(const std::string& path) {
-    for (std::size_t i = 0; i < files_.size(); ++i) {
-        if (files_[i].path == path) {
-            return &files_[i];
-        }
+    auto [it, inserted] = files_.try_emplace(path);
+    if (inserted) {
+        it->second.path = path;
     }
-
-    if (files_.size() >= kMaxFiles) {
-        const std::size_t drop = kMaxFiles / 4;
-        files_.erase(files_.begin(),
-                     files_.begin() + static_cast<std::ptrdiff_t>(drop));
-    }
-
-    FileRecord record;
-    record.path = path;
-    files_.push_back(record);
-    return &files_.back();
+    return &it->second;
 }
 
 void EntityModel::NoteFileWrite(const Event& event, const std::string& path,
@@ -256,21 +224,19 @@ void EntityModel::Observe(const Event& event) {
 // --- точечный доступ -------------------------------------------------------
 
 const ProcessRecord* EntityModel::FindProcess(const std::string& pid) const {
-    for (std::size_t i = 0; i < processes_.size(); ++i) {
-        if (processes_[i].pid == pid) {
-            return &processes_[i];
-        }
+    auto it = processes_.find(pid);
+    if (it == processes_.end()){
+        return nullptr;
     }
-    return nullptr;
+    return &it->second;
 }
 
 const FileRecord* EntityModel::FindFile(const std::string& path) const {
-    for (std::size_t i = 0; i < files_.size(); ++i) {
-        if (files_[i].path == path) {
-            return &files_[i];
-        }
+    auto it = files_.find(path);
+    if (it == files_.end()){
+        return nullptr;
     }
-    return nullptr;
+    return &it->second;
 }
 
 // --- запросы по связям -----------------------------------------------------
@@ -307,15 +273,20 @@ std::vector<std::string> EntityModel::GetProcessTree(
     // те, чей родитель — текущий. Квадратично по числу процессов; на десятках
     // это ничто, а словарь «родитель -> дети» появится на 4.1.
     for (std::size_t i = 0; i < tree.size() && tree.size() < kMaxDepth; ++i) {
-        for (std::size_t j = 0; j < processes_.size(); ++j) {
-            if (processes_[j].ppid != tree[i]) {
-                continue;
-            }
-            if (!Contains(tree, processes_[j].pid)) {
-                tree.push_back(processes_[j].pid);
+        std::vector<const ProcessRecord*> children;
+        for (const auto& [child_pid, record] : processes_) {
+            if (record.ppid == tree[i] && !Contains(tree, child_pid)) {
+                children.push_back(&record);
             }
         }
+
+        // упорядочить children: по start.ms, при равном времени — по pid
+        std::sort(children.begin(), children.end(), [](auto a, auto b){return std::tie(a->start.ms, a->pid)< std::tie(b->start.ms, b->pid);});
+        for (const ProcessRecord* child : children) {
+            tree.push_back(child->pid);
+        }
     }
+
 
     return tree;
 }
@@ -326,26 +297,19 @@ std::vector<std::string> EntityModel::GetFilesCreatedBy(
     if (pid.empty()) {
         return paths;
     }
-    for (std::size_t i = 0; i < files_.size(); ++i) {
-        if (files_[i].creator_pid != pid) {
+    for (const auto& [path, file] : files_) {
+        if (file.creator_pid != pid) {
             continue;
         }
-        // ЗАНЯТИЕ 3.3. Отбор по способу появления, и он не косметический.
-        //
-        // На сценарии ransomware процесс 2210 «создаёт» сорок путей вида
-        // quarterly.xlsx.locked. Создаёт по-настоящему: этих путей раньше
-        // не было. Но появились они переименованием чужих документов, и это
-        // единственная копия данных, которая у пользователя осталась.
-        //
-        // Реагирование, которое удаляет всё созданное, удалит их. Держит это
-        // выданный тест «переименованные файлы не удаляются»: на текущих
-        // правилах шифровальщику delete_dropped не приписан, и сценарий
-        // ransomware этой ошибки не покажет.
-        if (brought_only && files_[i].from_move) {
+        if (brought_only && file.from_move) {
             continue;
         }
-        paths.push_back(files_[i].path);
+        paths.push_back(path);
     }
+
+    // упорядочить paths по возрастанию
+    std::sort(paths.begin(), paths.end());
+
     return paths;
 }
 
@@ -359,8 +323,7 @@ const FileRecord* EntityModel::FindSpawnSource(const std::string& pid) const {
     // в командной строке дважды за прогон, и интересен последний, кто его
     // записал.
     const FileRecord* best = nullptr;
-    for (std::size_t i = 0; i < files_.size(); ++i) {
-        const FileRecord& file = files_[i];
+    for (const auto& [path, file]:files_){
         if (file.path.empty() || file.path.size() > process->cmdline.size()) {
             // Путь длиннее командной строки подстрокой в ней быть не может.
             // Проверка на одно сравнение вместо поиска подстроки.
@@ -377,7 +340,7 @@ const FileRecord* EntityModel::FindSpawnSource(const std::string& pid) const {
         if (!PathMentioned(process->cmdline, file.path)) {
             continue;
         }
-        if (best == nullptr || best->last_write <= file.last_write) {
+        if (best == nullptr || best->last_write < file.last_write || (best->last_write == file.last_write && path < best->path)) {
             best = &file;
         }
     }
