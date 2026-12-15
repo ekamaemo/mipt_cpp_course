@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
         } else {
             auto result = nano_edr::OsHandle::Open(options.path);
             if (!result) {
-                std::print(stderr, "{}\n", result.error().Message());
+                std::print(stderr, "error: {}\n", result.error().Message());
                 return 1;
             }
             source = std::make_unique<nano_edr::OsSource>(std::move(*result));
