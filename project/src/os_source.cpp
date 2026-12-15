@@ -39,7 +39,6 @@ void OsSource::Run(IEventHandler* handler) {
         }
         if (*status == WaitOutcome::kTimeout) {
             handler->OnTick();
-            status = handle_.Wait(100);
         } else if (*status == WaitOutcome::kFinished) {
             break;
         }
