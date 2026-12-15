@@ -73,7 +73,7 @@ void Responder::Kill(const Action& action) {
     }
 
     auto result = os_->Kill(PidNumber(action.pid), start);
-    if (!result){
+    if (result){
         ++stats_.killed;
     } else {
         switch (result.error().kind) {
@@ -94,7 +94,7 @@ void Responder::Kill(const Action& action) {
 
 void Responder::MoveToQuarantine(const Action& action) {
     auto result = os_->MoveFile(action.path, action.to);
-    if (!result) {
+    if (result) {
         ++stats_.quarantined;
     } else {
         switch (result.error().kind) {
@@ -115,7 +115,7 @@ void Responder::MoveToQuarantine(const Action& action) {
 
 void Responder::Delete(const Action& action) {
     auto result = os_->DeleteFile(action.path);
-    if (!result) {
+    if (result) {
         ++stats_.deleted;
     } else {
         switch (result.error().kind) {
