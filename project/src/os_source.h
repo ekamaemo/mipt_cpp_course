@@ -7,8 +7,8 @@ namespace nano_edr {
 EventParts ConvertOsEvent(const os_event* ev);
 class OsSource : public IEventSource {
  public:
-    explicit OsSource(const std::string& config_path)
-        : handle_(config_path) {}
+    explicit OsSource(OsHandle handle)
+        : handle_(std::move(handle)) {}
 
     OsHandle* os() override { return &handle_; }
     

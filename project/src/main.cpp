@@ -110,11 +110,17 @@ int main(int argc, char** argv) {
             dedup_period_ms = 10000;
         }
         std::unique_ptr<nano_edr::IEventSource> source;
-        if (options.file_mode) {
+        if (options.file_mode){
             source = std::make_unique<nano_edr::FileSource>(options.path);
         } else {
-            source = std::make_unique<nano_edr::OsSource>(options.path);
+            auto result = nano_edr::OsHandle::Open(options.path);
+            if (!result) {
+                std::print(stderr, "error: {}\n", result.error().Message());
+                return 1;
+            }
+            source = std::make_unique<nano_edr::OsSource>(std::move(*result));
         }
+
         nano_edr::Agent agent(options.quiet, dedup_period_ms);
         nano_edr::FanOutSink targets;
         targets.Add(nano_edr::EdrSink(&edr));
